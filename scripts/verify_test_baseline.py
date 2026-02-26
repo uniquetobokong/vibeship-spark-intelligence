@@ -11,6 +11,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BASELINE_TARGETS_FILE = Path(__file__).resolve().parent / "test_baseline_targets.txt"
 BASELINE_OPTIONAL_TARGETS_FILE = Path(__file__).resolve().parent / "test_baseline_optional_targets.txt"
+BROAD_BASELINE_ARGS = [
+    "-q",
+    "-m",
+    "not integration",
+]
 
 
 def _load_targets() -> list[str]:
@@ -72,6 +77,16 @@ def _run_pytest(targets: list[str], *, allow_failure: bool = False) -> tuple[int
     return (0, 0)
 
 
+def _run_pytest_args(args: list[str], *, allow_failure: bool = False) -> tuple[int, int]:
+    if not args:
+        return (0, 0)
+    cmd = [sys.executable, "-m", "pytest", *args]
+    result = subprocess.run(cmd, cwd=REPO_ROOT)
+    if result.returncode != 0:
+        return (result.returncode if not allow_failure else 0, result.returncode)
+    return (0, 0)
+
+
 def main() -> int:
     targets = _load_targets()
     if not targets:
@@ -86,6 +101,11 @@ def main() -> int:
         print("Release baseline tests failed.")
         return mandatory_code
 
+    broad_code, _ = _run_pytest_args(BROAD_BASELINE_ARGS, allow_failure=False)
+    if broad_code != 0:
+        print("Release broad baseline failed.")
+        return broad_code
+
     optional_targets = _load_optional_targets()
     optional_missing = _validate_optional_targets(optional_targets)
     if optional_missing:
@@ -95,6 +115,9 @@ def main() -> int:
         optional_targets = [t for t in optional_targets if t not in optional_missing]
 
     if optional_targets:
+        print("Running optional baseline checks:")
+        for target in optional_targets:
+            print(f"- {target}")
         _, optional_raw = _run_pytest(optional_targets, allow_failure=True)
     else:
         optional_raw = 0
